@@ -2,6 +2,7 @@ import AVFoundation
 import Foundation
 import Observation
 import RealityKit
+import SwiftUI // ObjectCaptureSession は RealityKit と SwiftUI の両方を読み込むと使える
 
 /// 撮影 → 端末内で3D化 → 保存、の1回分。
 @MainActor
