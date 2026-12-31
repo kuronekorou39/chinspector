@@ -5,8 +5,8 @@ struct CaptureView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var model: CaptureModel
 
-    init(store: ScanStore, keepsBoard: Bool) {
-        _model = State(initialValue: CaptureModel(store: store, keepsBoard: keepsBoard))
+    init(store: ScanStore, keepsBoard: Bool, keepsPhotos: Bool) {
+        _model = State(initialValue: CaptureModel(store: store, keepsBoard: keepsBoard, keepsPhotos: keepsPhotos))
     }
 
     var body: some View {
@@ -31,7 +31,7 @@ struct CaptureView: View {
                 ContentUnavailableView {
                     Label("保存しました", systemImage: "checkmark.circle")
                 } description: {
-                    Text("\(url.lastPathComponent)\n元の写真は消しました。")
+                    Text("\(url.lastPathComponent)\n\(model.keepsPhotos ? "元の写真も残しました。" : "元の写真は消しました。")")
                 } actions: {
                     Button("閉じる") { dismiss() }.buttonStyle(.borderedProminent)
                 }

@@ -1,6 +1,7 @@
 # スキャンと計測の記録は個人データなので、リポジトリに入れない
 results*.csv
 scans/
+photos/
 *.usdz
 *.usdc
 *.usda

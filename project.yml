@@ -23,13 +23,13 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-        # USB でつないだ PC から scans フォルダを取り出せるようにする
+        # USB でつないだ PC から scans と photos フォルダを取り出せるようにする
         UIFileSharingEnabled: true
         NSCameraUsageDescription: 立体を撮影して3Dモデルにするためにカメラを使います。写真とモデルは端末の外に送りません。
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.rou39.chinspector
         TARGETED_DEVICE_FAMILY: "1"
-        MARKETING_VERSION: 0.1.1
-        CURRENT_PROJECT_VERSION: 2
+        MARKETING_VERSION: 0.1.2
+        CURRENT_PROJECT_VERSION: 3
         SWIFT_VERSION: "5.0"

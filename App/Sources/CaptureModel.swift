@@ -23,6 +23,8 @@ final class CaptureModel {
     private(set) var session: ObjectCaptureSession?
     private(set) var startedAt: Date?
 
+    let keepsPhotos: Bool
+
     private let store: ScanStore
     private let keepsBoard: Bool
     private var seconds = 0
@@ -30,10 +32,13 @@ final class CaptureModel {
     private var photogrammetry: PhotogrammetrySession?
     private var isCancelled = false
 
-    /// - Parameter keepsBoard: 台紙や机も3Dモデルに残すか。残すと、その面を根元の基準にできる
-    init(store: ScanStore, keepsBoard: Bool) {
+    /// - Parameters:
+    ///   - keepsBoard: 台紙や机も3Dモデルに残すか。残すと、その面を根元の基準にできる
+    ///   - keepsPhotos: 元の写真を残すか。残すと、後から設定を変えて作り直せる
+    init(store: ScanStore, keepsBoard: Bool, keepsPhotos: Bool) {
         self.store = store
         self.keepsBoard = keepsBoard
+        self.keepsPhotos = keepsPhotos
     }
 
     func run() async {
@@ -41,13 +46,22 @@ final class CaptureModel {
             phase = .failed("カメラが使えません。「設定」アプリでカメラを許可してください。")
             return
         }
+        defer { store.reload() }
         do {
-            let work = try WorkFolder()
+            let id = store.newID()
+            let photos = keepsPhotos ? try store.makePhotosFolder(id: id) : nil
+            let work = try WorkFolder(photos: photos)
             defer { work.remove() }
-            try await capture(into: work)
+            do {
+                try await capture(into: work)
+            } catch {
+                // 撮り終えていない写真は、残しても使えないので消す
+                if let photos { try? FileManager.default.removeItem(at: photos) }
+                throw error
+            }
             phase = .reconstructing(0)
             try await reconstruct(from: work)
-            phase = .finished(try store.save(work.model, seconds: seconds, shots: shots))
+            phase = .finished(try store.save(work.model, id: id, seconds: seconds, shots: shots))
         } catch {
             phase = isCancelled || error is CancellationError ? .cancelled : .failed(error.localizedDescription)
         }
