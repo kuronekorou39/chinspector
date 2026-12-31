@@ -44,6 +44,10 @@ struct HomeView: View {
                         }
                     }
                 }
+
+                Section {
+                    LabeledContent("バージョン", value: Self.version)
+                }
             }
             .navigationTitle("チンスペクター")
         }
@@ -57,6 +61,13 @@ struct HomeView: View {
             Text(deleteError ?? "")
         }
     }
+
+    private static let version: String = {
+        let info = Bundle.main.infoDictionary
+        let number = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "\(number)(ビルド \(build))"
+    }()
 
     private func contents(of scan: Scan) -> String {
         if scan.model == nil { return "写真だけ" }
