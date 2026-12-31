@@ -26,6 +26,7 @@ final class CaptureModel {
     private let store: ScanStore
     private let keepsBoard: Bool
     private var seconds = 0
+    private var shots = 0
     private var photogrammetry: PhotogrammetrySession?
     private var isCancelled = false
 
@@ -46,7 +47,7 @@ final class CaptureModel {
             try await capture(into: work)
             phase = .reconstructing(0)
             try await reconstruct(from: work)
-            phase = .finished(try store.save(work.model, seconds: seconds))
+            phase = .finished(try store.save(work.model, seconds: seconds, shots: shots))
         } catch {
             phase = isCancelled || error is CancellationError ? .cancelled : .failed(error.localizedDescription)
         }
@@ -59,6 +60,7 @@ final class CaptureModel {
 
     func finishCapturing() {
         seconds = Int(Date.now.timeIntervalSince(startedAt ?? .now).rounded())
+        shots = session?.numberOfShotsTaken ?? 0
         session?.finish()
     }
 
@@ -90,10 +92,9 @@ final class CaptureModel {
     private func reconstruct(from work: WorkFolder) async throws {
         var configuration = PhotogrammetrySession.Configuration()
         configuration.checkpointDirectory = work.checkpoints
-        if keepsBoard {
-            configuration.isObjectMaskingEnabled = false
-            configuration.ignoreBoundingBox = true
-        }
+        // 台紙を残すときも、撮影時に合わせた枠の外は捨てる。枠を無視すると机の上が丸ごと入り、
+        // 面の上限(約25,000)の9割が周りの物に使われて、対象が粗くなる
+        configuration.isObjectMaskingEnabled = !keepsBoard
         let session = try PhotogrammetrySession(input: work.images, configuration: configuration)
         photogrammetry = session
         defer { photogrammetry = nil }

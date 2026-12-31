@@ -24,13 +24,13 @@ final class ScanStore {
         reload()
     }
 
-    /// できあがったモデルを保存する。撮影秒数は計測スクリプトが読めるようファイル名に入れる。
-    func save(_ model: URL, seconds: Int) throws -> URL {
+    /// できあがったモデルを保存する。撮影秒数と枚数は、後から見比べられるようファイル名に入れる。
+    func save(_ model: URL, seconds: Int, shots: Int) throws -> URL {
         try prepareFolder()
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyyMMdd-HHmmss"
-        let url = folder.appending(path: "scan-\(formatter.string(from: .now))-\(seconds)s.usdz")
+        let url = folder.appending(path: "scan-\(formatter.string(from: .now))-\(seconds)s-\(shots)p.usdz")
         try FileManager.default.moveItem(at: model, to: url)
         try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: url.path)
         reload()

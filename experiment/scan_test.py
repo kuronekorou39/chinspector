@@ -101,10 +101,21 @@ def split_table(mesh: trimesh.Trimesh, clearance: float, rng):
     return mesh.slice_plane(origin + normal * clearance, normal), origin, normal
 
 
-def largest_part(mesh: trimesh.Trimesh) -> trimesh.Trimesh:
+def pick_part(mesh: trimesh.Trimesh, table=None) -> trimesh.Trimesh:
+    """計測する部品を選ぶ。台があれば、高さ÷幅が最大の(一番細長く立っている)もの。なければ一番大きいもの。"""
     mesh.merge_vertices()
-    parts = mesh.split(only_watertight=False)
-    return max(parts, key=lambda m: m.area) if len(parts) else mesh
+    parts = [p for p in mesh.split(only_watertight=False) if len(p.faces) > 50]
+    if not parts:
+        return mesh
+    if not table:
+        return max(parts, key=lambda p: p.area)
+    origin, normal = table
+
+    def slenderness(part):
+        height = (part.vertices - origin) @ normal
+        return height.max() / np.ptp(part.vertices - np.outer(height, normal), axis=0).max()
+
+    return max(parts, key=slenderness)
 
 
 # ---------- 計測 ----------
@@ -146,20 +157,27 @@ def straight_dir(points):
 class Centerline:
     """中心線。両端は接線方向にまっすぐ延ばす。s は根元からの道のり(mm)。"""
 
-    def __init__(self, points, degree=4):
+    def __init__(self, points, degree=3):
         step = np.r_[0, np.cumsum(np.linalg.norm(np.diff(points, axis=0), axis=1))]
         self.end = step[-1]
         fit = [np.polynomial.Polynomial.fit(step, points[:, i], degree) for i in range(3)]
         self.pos = lambda s: np.array([p(s) for p in fit])
-        slope = [p.deriv() for p in fit]
-        self.dir = lambda s: unit_vec(np.array([p(np.clip(s, 0, self.end)) for p in slope]))
+        # 向きは1点の傾きではなく前後15%の区間で決める(端で曲線が暴れても、向きが飛ばない)
+        window = 0.15 * self.end
+
+        def direction(s):
+            s = np.clip(s, 0, self.end)
+            return unit_vec(self.pos(min(s + window, self.end)) - self.pos(max(s - window, 0)))
+
+        self.dir = direction
 
     def at(self, s):
         inner = np.clip(s, 0, self.end)
         return self.pos(inner) + self.dir(s) * (s - inner)
 
 
-def measure(mesh, up, cfg, table=None):
+def measure(mesh, up, cfg, table=None, skip=0.0):
+    """skip は根元の張り出しの高さ(mm)。長さは台の面から測り、周囲・体積・曲がりは skip より上だけで測る。"""
     points = trimesh.sample.sample_surface(mesh, SAMPLES, seed=0)[0]
     axis = np.linalg.svd(points[::20] - points.mean(axis=0), full_matrices=False)[2][0]
     axis *= np.sign(axis @ (table[1] if table else up)) or 1.0
@@ -174,21 +192,24 @@ def measure(mesh, up, cfg, table=None):
 
     for _ in range(5):
         base, tip = ends(points, line, table)
-        # 丸い先端では断面から向きが決まらないので、中心線の当てはめに使わない
+        # 丸い先端では断面から向きが決まらず、根元の切り口のそばでは断面が欠けるので、中心線の当てはめに使わない
         diameter = np.median([f[0] for f in found if f]) / math.pi
         found = [section(mesh, line.at(s), line.dir(s), reach)
-                 for s in np.linspace(base + diameter * 0.3, tip - diameter * 0.6, 46)]
+                 for s in np.linspace(base + skip + diameter * 0.3, tip - diameter * 0.6, 46)]
+        if sum(f is not None for f in found) < 12:
+            sys.exit("棒状の形として読み取れませんでした。写り方か --skip-base を確認してください")
         line = Centerline(np.array([f[2] for f in found if f]))
     base, tip = ends(points, line, table)
     length = tip - base
+    shaft = length - skip
 
     def cut(ratio):
-        s = base + length * ratio
+        s = base + skip + shaft * ratio
         return section(mesh, line.at(s), line.dir(s), reach)
 
     areas = [(cut((i + 0.5) / STATIONS) or (0, 0))[1] for i in range(STATIONS)]
-    if table:  # 台紙のそばは切り捨てているので、すぐ上の断面で埋める
-        gap = math.ceil(cfg["table_clearance_mm"] * 1.5 / length * STATIONS)
+    if table:  # 切り口のそばは断面が欠けるので、すぐ上の断面で埋める
+        gap = math.ceil(max(cfg["table_clearance_mm"] * 1.5, diameter * 0.15 if skip else 0) / shaft * STATIONS)
         areas[:gap] = [areas[gap]] * gap
     girths = [c[0] if (c := cut(r)) else math.nan for r in cfg["girth_positions"]]
     # 曲がり: 根元側と先端側の1/3ずつに直線を当てはめ、その角度差をとる(1点の向きより荒れに強い)
@@ -198,7 +219,7 @@ def measure(mesh, up, cfg, table=None):
     return {
         "length_mm": length,
         "girth_mm": float(np.mean(girths)),
-        "volume_ml": float(np.mean(areas)) * length / 1000,
+        "volume_ml": float(np.mean(areas)) * shaft / 1000,
         "bend_deg": math.degrees(math.acos(np.clip(start @ stop, -1, 1))),
         "girth_each": " ".join(f"{g:.1f}" for g in girths),
     }
@@ -309,7 +330,8 @@ def judge(rows, config):
             continue
         truth = dict(config["truth"].get(series, {}))
         if {"length_mm", "girth_mm"} <= truth.keys():
-            truth.setdefault("volume_ml", truth["length_mm"] * truth["girth_mm"] ** 2 / (4 * math.pi) / 1000)
+            shaft = truth["length_mm"] - truth.get("skip_base_mm", 0)
+            truth.setdefault("volume_ml", shaft * truth["girth_mm"] ** 2 / (4 * math.pi) / 1000)
         n = len(good)
         spread = math.sqrt((n - 1) / chi2.ppf(0.05, n - 1))  # ばらつきの真の値がありうる上限(95%)の倍率
         for metric in METRICS:
@@ -353,6 +375,7 @@ def main():
     p.add_argument("--up", choices=["y", "z"], default="y", help="USD 以外のファイルの上方向")
     p.add_argument("--table", action="store_true", help="机や台紙も写っている(その面を根元とする。向きは問わない)")
     p.add_argument("--scale", type=float, default=1.0, help="縮尺の補正。カードの実寸 85.6 ÷ スキャン上の長さ")
+    p.add_argument("--skip-base", type=float, help="根元の張り出しの高さ(mm)。省略すると config.toml の skip_base_mm")
     p.add_argument("--series", help="config.toml の [truth.*] の名前。付けると CSV に記録する")
     p.add_argument("--stage", choices=["table", "size", "body"], default="table")
     p.add_argument("--sec", default="", help="撮影秒数。省略するとファイル名の末尾(-45s など)から読む")
@@ -374,16 +397,23 @@ def main():
         up = np.array([0, 0, 1.0]) if args.up == "z" and not args.scan.suffix.lower().startswith(".usd") else np.array([0, 1.0, 0])
         mesh = load_mesh(args.scan, args.unit)
         mesh.apply_scale(args.scale)
-        table = None
+        table, skip = None, 0.0
         if args.table:
+            skip = args.skip_base
+            if skip is None:
+                skip = config["truth"].get(args.series, {}).get("skip_base_mm", 0.0)
             mesh, *table = split_table(mesh, config["measure"]["table_clearance_mm"], np.random.default_rng(0))
-        result = measure(largest_part(mesh), up, config["measure"], table)
+        part = pick_part(mesh, table)
+        if skip:  # 模型を選んだ後で切る(先に切ると、周りの物の尖った先を模型と取り違える)
+            part = pick_part(part.slice_plane(table[0] + table[1] * skip, table[1]), table)
+        print(f"面の数 {len(part.faces)}(平均の辺 {part.edges_unique_length.mean():.1f} mm)")
+        result = measure(part, up, config["measure"], table, skip)
         for key in METRICS:
             print(f"{key:10} {result[key]:8.1f}")
         print("位置ごとの周囲", result["girth_each"])
         if args.series:
             row = {k: round(result[k], 2) for k in METRICS}
-            named = re.search(r"-(\d+)s$", args.scan.stem)
+            named = re.search(r"-(\d+)s(?:-\d+p)?$", args.scan.stem)
             seconds = args.sec or (named[1] if named else "")
             append_row(args.csv, {**row, "girth_each": result["girth_each"], "series": args.series,
                                   "stage": args.stage, "file": args.scan.name, "ok": 1, "sec": seconds,

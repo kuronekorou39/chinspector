@@ -119,7 +119,7 @@ private struct CameraScreen: View {
         if feedback.contains(.environmentLowLight) { return "少し暗めです" }
         switch session.state {
         case .ready: return detectionFailed ? "見つかりませんでした。対象を中央に入れて、もう一度" : "対象を画面の中央に入れてください"
-        case .detecting: return "枠が対象を囲むように、辺を動かして調整します"
+        case .detecting: return "対象の周りに台が5cmほど入る大きさに、枠を調整します"
         case .capturing: return "ゆっくり周りを回ってください(目標 60秒以内)"
         default: return nil
         }
