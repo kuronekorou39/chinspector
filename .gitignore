@@ -1,0 +1,30 @@
+# スキャンと計測の記録は個人データなので、リポジトリに入れない
+results*.csv
+scans/
+*.usdz
+*.usdc
+*.usda
+*.objcap
+*.obj
+*.mtl
+*.ply
+*.glb
+*.fbx
+*.heic
+*.jpg
+*.jpeg
+*.png
+!App/Assets.xcassets/**/*.png
+
+# XcodeGen が生成するもの(project.yml が正)
+*.xcodeproj/
+App/Info.plist
+
+# ビルド成果物
+build/
+.build/
+DerivedData/
+*.ipa
+
+__pycache__/
+.venv/

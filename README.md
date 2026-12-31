@@ -1,0 +1,36 @@
+# chinspector
+
+珍 + inspector。棒状の立体を iPhone で撮り、端末の中だけで3Dモデルにして、寸法の変化を記録する個人用アプリです。
+英語圏の人には、あごの検査官に見えます。
+
+## いまできること(0.1.0)
+
+精度の実験に使う、撮影専用の最小版です。寸法の計算はまだ載せていません。
+
+1. 対象の周りを回って撮る(Object Capture)
+2. 端末の中で3Dモデル(USDZ)にする
+3. `scans` フォルダに保存する。元の写真は消す
+
+## データの扱い
+
+- 通信する機能はありません。写真も3Dモデルも端末の外へ送りません。
+- 写真アプリには保存しません。iCloud や PC のバックアップにも入れません。端末をなくすと記録も消えます。
+- 成人が自分自身を記録するためのものです。
+- スキャンと計測の記録は `.gitignore` で除外し、このリポジトリには入れません。
+
+## 入れ方
+
+iOS 18 以上で、LiDAR のある iPhone(12 Pro 以降の Pro)が必要です。App Store では配っていません。
+
+1. Actions の iOS Build から、最新の `chinspector-*.ipa` を落とします。
+2. [Sideloadly](https://sideloadly.io/) で iPhone に入れます。
+
+3Dモデルは、USB でつないだ PC の「Apple デバイス」アプリ(または iTunes)のファイル共有から取り出せます。
+
+## 精度の実験
+
+手順と合格ラインは [experiment/実験手順.md](experiment/実験手順.md)、計測と判定は `experiment/scan_test.py` にあります。
+
+## 開発
+
+手元に Mac は不要です。`project.yml` から XcodeGen で Xcode プロジェクトを作り、GitHub Actions でビルドします。

@@ -1,0 +1,46 @@
+# 実験の真値と合格ライン。模型を実測したら [truth.*] を書き換える。
+
+# ---- 真値(mm / mL / 度)。ノギスと巻き尺で3回測った平均を入れる ----
+[truth.straight]        # まっすぐな筒(トイレットペーパーの芯など)。下の値は仮
+length_mm = 114.0
+girth_mm = 125.0        # 紙を巻いた後の外周
+bend_deg = 0.0
+# volume_ml は省略すると「長さ × 周囲から求めた断面積」で計算する
+
+[truth.curved]          # `phantom` コマンドで作る曲がった模型の設計値
+length_mm = 150.0
+girth_mm = 119.4
+bend_deg = 27.5         # 設計は30度。根元側1/3と先端側1/3の角度差で測ると27.5度になる
+volume_ml = 162.9
+
+# ---- 合格ライン ----
+# sd   : 同じ物を繰り返し測ったときのばらつき(標準偏差)の上限
+# bias : 平均と真値のずれの上限
+# 体積だけは真値に対する % で判定する
+
+[limits.table]          # 実験1: 机の上の動かない模型。理想条件なので厳しめ
+length_mm = { sd = 1.0, bias = 3.0 }
+girth_mm = { sd = 1.0, bias = 3.0 }
+volume_ml = { sd = 2.0, bias = 8.0 }
+bend_deg = { sd = 2.0, bias = 5.0 }
+
+[limits.size]           # 実験2: 太さを変えた筒。サイズ差を正しく拾えるか
+slope = 0.05            # 巻き尺10mmの変化を 9.5〜10.5mm と測れること
+sd = 1.8                # 直線からのばらつき(mm)
+
+[limits.body]           # 実験3: 体に固定した模型を自分で撮る。記録用としての本番ライン
+length_mm = { sd = 1.8, bias = 3.0 }
+girth_mm = { sd = 1.8, bias = 3.0 }
+volume_ml = { sd = 3.6, bias = 8.0 }
+bend_deg = { sd = 3.6, bias = 5.0 }
+
+[judge]
+min_success_rate = 0.8  # 撮影が最後まで成功した割合
+max_capture_sec = 60    # 1回の撮影時間(中央値)
+max_drift_mm = 3.0      # 撮影前後の巻き尺の差がこれを超えた回は無効
+enough_n = 20           # この回数に達したら、ばらつきの推定誤差は問わず判定を確定する
+average_of = 3          # 「3回の平均を1記録にする」なら合格できるか、の判定に使う回数
+
+[measure]
+table_clearance_mm = 3.0   # 机や台紙の面からこの高さまでは捨てる
+girth_positions = [0.25, 0.50, 0.75]   # 根元を0、先端を1とした周囲の測定位置

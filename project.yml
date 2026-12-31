@@ -1,0 +1,35 @@
+# Xcode プロジェクトの定義。Chinspector.xcodeproj はここから CI で生成する(リポジトリには入れない)。
+name: Chinspector
+options:
+  bundleIdPrefix: com.rou39
+  deploymentTarget:
+    iOS: "18.0" # Apple の Object Capture サンプルと同じ条件
+  createIntermediateGroups: true
+
+targets:
+  Chinspector:
+    type: application
+    platform: iOS
+    sources:
+      - App/Sources
+    scheme: {}
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: チンスペクター
+        CFBundleDevelopmentRegion: ja
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        # USB でつないだ PC から scans フォルダを取り出せるようにする
+        UIFileSharingEnabled: true
+        NSCameraUsageDescription: 立体を撮影して3Dモデルにするためにカメラを使います。写真とモデルは端末の外に送りません。
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.rou39.chinspector
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1
+        SWIFT_VERSION: "5.0"
