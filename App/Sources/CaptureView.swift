@@ -28,28 +28,15 @@ struct CaptureView: View {
                 }
                 .padding(32)
             case .finished(let url):
-                ContentUnavailableView {
-                    Label("保存しました", systemImage: "checkmark.circle")
-                } description: {
-                    Text("\(url.lastPathComponent)\n\(model.keepsPhotos ? "元の写真も残しました。" : "元の写真は消しました。")")
-                } actions: {
-                    Button("閉じる") { dismiss() }.buttonStyle(.borderedProminent)
-                }
+                OutcomeView.saved("\(url.lastPathComponent)\n\(model.keepsPhotos ? "元の写真も残しました。" : "元の写真は消しました。")")
             case .failed(let message):
-                ContentUnavailableView {
-                    Label("失敗しました", systemImage: "exclamationmark.triangle")
-                } description: {
-                    Text("\(message)\n実験では、この回も失敗として記録してください。")
-                } actions: {
-                    Button("閉じる") { dismiss() }.buttonStyle(.borderedProminent)
-                }
+                OutcomeView.failed("\(message)\n実験では、この回も失敗として記録してください。")
             case .cancelled:
                 Color.clear.onAppear { dismiss() }
             }
         }
         .task { await model.run() }
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .keepsScreenAwake()
     }
 }
 
@@ -59,29 +46,16 @@ private struct CameraScreen: View {
     @State private var detectionFailed = false
 
     var body: some View {
-        ObjectCaptureView(session: session)
-            .ignoresSafeArea()
-            .overlay(alignment: .top) {
-                HStack {
-                    Button("中止") { model.cancel() }
-                    Spacer()
-                    if let startedAt = model.startedAt {
-                        Text(startedAt, style: .timer).monospacedDigit()
-                        Text("\(session.numberOfShotsTaken)枚").monospacedDigit()
-                    }
-                }
-                .padding()
-                .background(.ultraThinMaterial)
+        CameraLayout(hint: hint, cancel: model.cancel) {
+            ObjectCaptureView(session: session)
+        } status: {
+            if let startedAt = model.startedAt {
+                Text(startedAt, style: .timer)
+                Text("\(session.numberOfShotsTaken)枚")
             }
-            .overlay(alignment: .bottom) {
-                VStack(spacing: 12) {
-                    if let hint { Text(hint).multilineTextAlignment(.center) }
-                    controls
-                }
-                .frame(maxWidth: .infinity)
-                .padding()
-                .background(.ultraThinMaterial)
-            }
+        } controls: {
+            controls
+        }
     }
 
     @ViewBuilder

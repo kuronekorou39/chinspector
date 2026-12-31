@@ -2,17 +2,22 @@ import Foundation
 import Observation
 
 /// 1回の撮影。3D化に失敗した回は写真だけ、写真を残さない設定の回はモデルだけになる。
+/// 動画で撮った回は、動画とカメラの位置(camera.json)を入れたフォルダだけになる。
 struct Scan: Identifiable, Hashable {
+    static let movieName = "video.mov"
+
     let id: String
     var model: URL?
     var photos: URL?
+    var video: URL?
     var date = Date.distantPast
     var bytes = 0
 
     var name: String { model?.deletingPathExtension().lastPathComponent ?? id }
+    var movie: URL? { video?.appending(path: Self.movieName) }
 }
 
-/// 3Dモデルと元の写真の置き場所。端末の外へは送らず、iCloud や PC のバックアップにも入れない。
+/// 3Dモデル、元の写真、動画の置き場所。端末の外へは送らず、iCloud や PC のバックアップにも入れない。
 @MainActor
 @Observable
 final class ScanStore {
@@ -20,6 +25,7 @@ final class ScanStore {
 
     private let models = URL.documentsDirectory.appending(path: "scans", directoryHint: .isDirectory)
     private let photos = URL.documentsDirectory.appending(path: "photos", directoryHint: .isDirectory)
+    private let videos = URL.documentsDirectory.appending(path: "videos", directoryHint: .isDirectory)
 
     init() {
         WorkFolder.removeAll()
@@ -27,7 +33,7 @@ final class ScanStore {
         reload()
     }
 
-    /// 撮影1回分の識別名(scan-日付-時刻)。写真のフォルダ名と、モデルのファイル名の先頭に使う。
+    /// 撮影1回分の識別名(scan-日付-時刻)。写真と動画のフォルダ名、モデルのファイル名の先頭に使う。
     func newID() -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -52,9 +58,15 @@ final class ScanStore {
         return url
     }
 
+    /// 撮り終えた動画のフォルダを、一時フォルダから移して保存する。
+    func saveVideo(_ folder: URL, id: String) throws {
+        try prepareFolders()
+        try FileManager.default.moveItem(at: folder, to: videos.appending(path: id, directoryHint: .isDirectory))
+    }
+
     func delete(_ scan: Scan) throws {
         defer { reload() }
-        for url in [scan.model, scan.photos].compactMap({ $0 }) {
+        for url in [scan.model, scan.photos, scan.video].compactMap({ $0 }) {
             try FileManager.default.removeItem(at: url)
         }
     }
@@ -68,12 +80,15 @@ final class ScanStore {
         for url in contents(of: photos) {
             found[url.lastPathComponent, default: Scan(id: url.lastPathComponent)].photos = url
         }
+        for url in contents(of: videos) {
+            found[url.lastPathComponent, default: Scan(id: url.lastPathComponent)].video = url
+        }
         scans = found.values
             .map { scan in
                 var scan = scan
-                let files = [scan.model].compactMap { $0 } + (scan.photos.map(contents(of:)) ?? [])
+                let files = [scan.model].compactMap { $0 } + [scan.photos, scan.video].compactMap { $0 }.flatMap(contents(of:))
                 scan.bytes = files.reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
-                scan.date = (try? (scan.model ?? scan.photos)?.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? .distantPast
+                scan.date = (try? (scan.model ?? scan.photos ?? scan.video)?.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? .distantPast
                 return scan
             }
             .sorted { $0.date > $1.date }
@@ -86,7 +101,7 @@ final class ScanStore {
     }
 
     private func prepareFolders() throws {
-        for folder in [models, photos] {
+        for folder in [models, photos, videos] {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: Self.protection)
             var url = folder
             var values = URLResourceValues()

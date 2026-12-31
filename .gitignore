@@ -2,6 +2,7 @@
 results*.csv
 scans/
 photos/
+videos/
 *.usdz
 *.usdc
 *.usda
@@ -11,6 +12,8 @@ photos/
 *.ply
 *.glb
 *.fbx
+*.mov
+*.mp4
 *.heic
 *.jpg
 *.jpeg

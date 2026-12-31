@@ -43,7 +43,7 @@ final class CaptureModel {
 
     func run() async {
         guard await AVCaptureDevice.requestAccess(for: .video) else {
-            phase = .failed("カメラが使えません。「設定」アプリでカメラを許可してください。")
+            phase = .failed(CameraAccess.denied)
             return
         }
         defer { store.reload() }
